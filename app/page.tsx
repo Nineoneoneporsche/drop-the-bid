@@ -59,6 +59,7 @@ export default function HomePage() {
   const statusColor = auctionLive ? "#ff2d2d" : status === "starting" ? "#e8ff00" : counting ? "#a855f7" : "rgba(255,255,255,0.6)";
 
   const start = state.config.startPrice;
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const todayItem = catalogItemByName(state.config.productName);
 
   return (
@@ -167,6 +168,13 @@ export default function HomePage() {
               >
                 {formatKRW(start)}
               </p>
+              <button
+                type="button"
+                onClick={() => setScheduleOpen(true)}
+                className="text-[#c084fc] text-xs mt-1.5 underline underline-offset-2"
+              >
+                가격 일정 보기 ›
+              </button>
             </div>
 
             {/* 최저가 — an absolute amount, not a 할인율: a percentage invites
@@ -242,10 +250,6 @@ export default function HomePage() {
             </div>
 
           </div>
-        </div>
-
-        <div className="mb-3">
-          <PriceScheduleCard />
         </div>
 
         {/* Product card */}
@@ -349,6 +353,37 @@ export default function HomePage() {
       </div>
 
       <SiteFooter withBottomNav />
+      {/* 가격 일정 sheet — the full schedule stays one tap away instead of
+          crowding the home page */}
+      {scheduleOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70"
+          onClick={() => setScheduleOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="가격 일정"
+        >
+          <div
+            className="w-full max-w-md rounded-t-2xl bg-[#0f0f0f] border-t border-white/10 px-4 pt-4 pb-8"
+            style={{ paddingBottom: "calc(2rem + env(safe-area-inset-bottom, 0px))" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-white font-bold text-base">{state.config.productName}</p>
+              <button
+                type="button"
+                onClick={() => setScheduleOpen(false)}
+                className="text-white/60 text-sm"
+                aria-label="닫기"
+              >
+                닫기
+              </button>
+            </div>
+            <PriceScheduleCard />
+          </div>
+        </div>
+      )}
+
       <BottomNav />
     </main>
   );
