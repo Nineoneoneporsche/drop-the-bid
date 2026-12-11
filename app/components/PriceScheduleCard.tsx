@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { useGame, formatKRW } from "../context/GameContext";
 import { catalogItemByName } from "../lib/dropCatalog";
-import { getServerNow } from "../lib/serverClock";
 import { parseScheduledStart } from "../lib/auctionSchedule";
 import { dropRuleText, priceSchedule } from "../lib/priceSchedule";
 
@@ -24,23 +22,20 @@ function fmtOffset(s: number) {
 // With itemId, renders only while that catalog item is today's drop.
 export default function PriceScheduleCard({ itemId }: { itemId?: string }) {
   const { state } = useGame();
-  const [nowMs, setNowMs] = useState(() => getServerNow());
-  useEffect(() => {
-    const t = setInterval(() => setNowMs(getServerNow()), 30_000);
-    return () => clearInterval(t);
-  }, []);
-
   if (!state.isLoaded) return null;
   if (itemId && catalogItemByName(state.config.productName)?.id !== itemId) return null;
 
   const rows = priceSchedule(state.config);
   const rule = dropRuleText(state.config);
   const live = state.phase === "game" && state.gameStartedAt != null;
+  // Wall-clock times only while no pause has been folded in: paused_total_ms
+  // is a total, so with it we can't tell which steps happened before the
+  // pause — fall back to "시작 +N시간" offsets rather than show wrong times.
   const startMs = live
-    ? state.gameStartedAt! + state.pausedTotalMs
+    ? (state.pausedTotalMs === 0 ? state.gameStartedAt! : null)
     : parseScheduledStart(state.config.gameStartTime);
   const currentIdx = live
-    ? rows.reduce((cur, r, i) => (startMs! + r.atSeconds * 1000 <= nowMs ? i : cur), 0)
+    ? rows.reduce((cur, r, i) => (r.price >= state.currentPrice ? i : cur), 0)
     : -1;
 
   return (
@@ -52,6 +47,7 @@ export default function PriceScheduleCard({ itemId }: { itemId?: string }) {
       <p className="text-white/55 text-xs leading-relaxed mb-2.5">
         {rule ? `${rule} 인하되며, ` : "아래 일정에 따라 인하되며, "}최저가 도달 후에는 그 가격으로 고정됩니다.
         구매하기를 누른 시점의 가격으로 구매합니다.
+        {live && startMs == null && ` (드랍 시작 ${fmtAt(state.gameStartedAt!)})`}
       </p>
       <div className="divide-y divide-white/[0.06]">
         {rows.map((r, i) => {
