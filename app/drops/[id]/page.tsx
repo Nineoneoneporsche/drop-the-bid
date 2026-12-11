@@ -7,6 +7,7 @@ import SiteFooter from "../../components/SiteFooter";
 import CatalogThumb from "../../components/CatalogThumb";
 import { DROP_CATALOG, catalogItem } from "../../lib/dropCatalog";
 import CatalogScheduleLabel from "../../components/CatalogScheduleLabel";
+import PriceScheduleCard from "../../components/PriceScheduleCard";
 
 function fmt(n: number) { return "₩" + n.toLocaleString("ko-KR"); }
 
@@ -55,9 +56,13 @@ export default async function DropItemPage({ params }: { params: Promise<{ id: s
             <span className="text-white/85">무료</span>
           </div>
           <p className="text-white/45 text-xs pt-1 leading-relaxed">
-            드랍 시작가·최저가·가격 하락 규칙·진행 일시는 드랍 시작 전에 공지합니다.
-            드랍에서는 시간이 지날수록 판매가격이 내려가며, 구매하기를 누른 시점의 가격으로 구매합니다.
+            드랍 시작가·최저가·가격 인하 일정은 드랍 시작 전에 공지합니다.
+            판매가격은 공지된 일정에 따라 내려가며, 구매하기를 누른 시점의 가격으로 구매합니다.
           </p>
+        </div>
+
+        <div className="mt-3">
+          <PriceScheduleCard itemId={item.id} />
         </div>
 
         <h2 className="text-white font-bold text-base mt-7 mb-3">상품정보 제공고시</h2>

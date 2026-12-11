@@ -15,6 +15,7 @@ import { getServerNow } from "./lib/serverClock";
 import { homeCta, parseScheduledStart, scheduleStatus, secondsUntil, showLive } from "./lib/auctionSchedule";
 import { REVIEW_DROP_MODE, floorReachedAtMs } from "./lib/reviewDrop";
 import CatalogScheduleLabel from "./components/CatalogScheduleLabel";
+import PriceScheduleCard from "./components/PriceScheduleCard";
 
 function fmtCountdown(s: number) {
   const h = Math.floor(s / 3600);
@@ -168,15 +169,16 @@ export default function HomePage() {
               </p>
             </div>
 
-            {/* 최대 할인 — 시작가 대비 최저가. 내림이라 실제보다 크게 보이지 않는다 */}
+            {/* 최저가 — an absolute amount, not a 할인율: a percentage invites
+                "discount from what?" (Kakao Pay declined on that, 2026-11-24) */}
             <div className="px-4 py-3.5">
               <p className="text-xs uppercase tracking-[0.16em] text-white/60 font-medium mb-1">
-                최대 할인
+                최저가
               </p>
               <p className="text-white font-semibold tabular-nums text-[1.35rem] leading-none">
-                {start > 0 ? Math.floor(((start - state.config.floorPrice) / start) * 100) : 0}%
+                {formatKRW(state.config.floorPrice)}
               </p>
-              <p className="text-white/45 text-xs mt-1">시간이 지날수록 할인</p>
+              <p className="text-white/45 text-xs mt-1">공지된 일정에 따라 인하</p>
             </div>
 
             {/* 참가자 수 */}
@@ -240,6 +242,10 @@ export default function HomePage() {
             </div>
 
           </div>
+        </div>
+
+        <div className="mb-3">
+          <PriceScheduleCard />
         </div>
 
         {/* Product card */}

@@ -40,7 +40,10 @@ describe("user-facing wording", () => {
     const src = fs.readFileSync(path.join(ROOT, "app", "page.tsx"), "utf8");
     expect(src).toContain("원할 때 구매하세요");
     expect(src).not.toMatch(/과연 누가|가져갈까요|경쟁 중/);
-    expect(src).toContain("최대 할인");
+    // Absolute floor price, no 할인율 (Kakao Pay declined on discount-display basis)
+    expect(src).toContain("최저가");
+    expect(src).not.toMatch(/최대 할인|시간이 지날수록 할인/);
+    expect(src).toContain("PriceScheduleCard");
     expect(src).not.toMatch(/\/초|하락 속도/);
   });
   it("legal texts use 드랍/구매 wording only", () => {
