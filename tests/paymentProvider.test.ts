@@ -9,15 +9,20 @@ import { resolvePaymentProvider } from "../app/lib/paymentProvider";
 import { PAYMENT_NOT_AVAILABLE } from "../app/lib/paymentCodes";
 
 describe("resolvePaymentProvider", () => {
-  it("is 'none' unless explicitly 'toss'", () => {
-    for (const v of ["", "none", "TOSS", "kakaopay"]) expect(resolvePaymentProvider(v)).toBe("none");
+  it("is 'none' unless explicitly 'toss' or 'portone_test'", () => {
+    for (const v of ["", "none", "TOSS", "kakaopay", "portone", "PORTONE_TEST"]) expect(resolvePaymentProvider(v)).toBe("none");
     expect(resolvePaymentProvider("toss")).toBe("toss");
+    expect(resolvePaymentProvider("portone_test")).toBe("portone_test");
   });
 });
 
-describe("payment routes with no gateway", () => {
+describe.each([undefined, "portone_test"])("payment routes with provider %s", (provider) => {
   let saved: string | undefined;
-  beforeEach(() => { saved = process.env.NEXT_PUBLIC_PAYMENT_PROVIDER; delete process.env.NEXT_PUBLIC_PAYMENT_PROVIDER; });
+  beforeEach(() => {
+    saved = process.env.NEXT_PUBLIC_PAYMENT_PROVIDER;
+    if (provider) process.env.NEXT_PUBLIC_PAYMENT_PROVIDER = provider;
+    else delete process.env.NEXT_PUBLIC_PAYMENT_PROVIDER;
+  });
   afterEach(() => { process.env.NEXT_PUBLIC_PAYMENT_PROVIDER = saved; });
 
   const post = (url: string) => new NextRequest(url, { method: "POST", body: JSON.stringify({}) });
@@ -46,5 +51,17 @@ describe("checkout page", () => {
     expect(src).toContain("결제 연동 준비 중입니다.");
     expect(src).toContain("결제 수단 준비 중");
     expect(src.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n")).not.toMatch(/토스페이먼츠/);
+  });
+
+  it("portone_test only opens the test channel's 가상계좌 window and says no order is made", () => {
+    const src = fs.readFileSync(path.join(__dirname, "..", "app", "payment", "page.tsx"), "utf8");
+    const gate = src.indexOf("if (!PAYMENTS_OPEN) {");
+    const call = src.indexOf("await payWithPortoneTest(win);");
+    expect(gate).toBeGreaterThan(-1);
+    expect(call).toBeGreaterThan(gate);
+    expect(call).toBeLessThan(src.indexOf("@tosspayments/tosspayments-sdk"));
+    expect(src).toContain('payMethod: "VIRTUAL_ACCOUNT"');
+    expect(src).toContain("PORTONE_TEST_CHANNEL_KEY");
+    expect(src).toContain("주문은 생성되지 않습니다");
   });
 });

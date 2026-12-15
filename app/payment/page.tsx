@@ -11,6 +11,7 @@ import { fetchMyCurrentWin, type ClientAuctionWin, type WinLookupClient } from "
 import { missingShippingFields, shippingFromMetadata, SHIPPING_FIELD_LABELS, type ShippingInfo } from "../lib/shipping";
 import { checkTossClientKey } from "../lib/tossEnv";
 import { resolvePaymentProvider } from "../lib/paymentProvider";
+import { isPortoneCancel, PORTONE_TEST_CHANNEL_KEY, PORTONE_TEST_STORE_ID, PORTONE_TEST_VA_VALID_HOURS } from "../lib/portoneTest";
 
 // No built-in key (M4-A): without a well-formed NEXT_PUBLIC_TOSS_CLIENT_KEY
 // the Toss SDK is never started (see handlePay()). NEXT_PUBLIC_* values are
@@ -21,7 +22,11 @@ import { resolvePaymentProvider } from "../lib/paymentProvider";
 // itself is never shown or logged.
 // "none" (default — no gateway contracted): no pay button, the Toss SDK is
 // never loaded. See lib/paymentProvider.ts.
-const PAYMENTS_OPEN = resolvePaymentProvider() === "toss";
+// "portone_test": the Inicis 가상계좌 test window via PortOne — no money
+// moves and no order is created (see handlePay()).
+const PROVIDER = resolvePaymentProvider();
+const PAYMENTS_OPEN = PROVIDER !== "none";
+const PORTONE_TEST = PROVIDER === "portone_test";
 
 const TOSS_CLIENT = checkTossClientKey(process.env.NEXT_PUBLIC_TOSS_CLIENT_KEY, process.env.NEXT_PUBLIC_VERCEL_ENV);
 
@@ -29,7 +34,7 @@ const TOSS_CLIENT = checkTossClientKey(process.env.NEXT_PUBLIC_TOSS_CLIENT_KEY, 
 // picks a card or an easy-pay inside Toss's window. No per-provider buttons
 // (requestPayment always sends method "CARD"), no transfer / virtual
 // account.
-const PAY_METHOD_LABEL = "카드·간편결제";
+const PAY_METHOD_LABEL = PORTONE_TEST ? "가상계좌 (무통장입금)" : "카드·간편결제";
 
 function fmt(n: number) { return "₩" + n.toLocaleString("ko-KR"); }
 function fmtTime(s: number) {
@@ -50,6 +55,7 @@ export default function PaymentPage() {
   const PRICE = win?.winning_price ?? 0;
   const PRODUCT_NAME = win?.product_name ?? "";
   const [guestId,   setGuestId]     = useState("");
+  const [email,     setEmail]       = useState("");
   const [profile,   setProfile]     = useState<ShippingInfo | null>(null);
 
   const [timeLeft, setTimeLeft] = useState(WINNER_PAYMENT_WINDOW_SECONDS);
@@ -89,6 +95,7 @@ export default function PaymentPage() {
       }
 
       setGuestId(gId);
+      setEmail(session!.user.email ?? "");
       setWin(current.win);
       setDeadlineMs(new Date(current.win.payment_deadline).getTime());
 
@@ -133,6 +140,8 @@ export default function PaymentPage() {
   // click (PG review checks that the flow reaches it), then says payment is
   // not connected yet. Nothing is charged and no order is created.
   const [notConnected, setNotConnected] = useState(false);
+  // portone_test: the test 가상계좌 was issued (nothing to deposit, no order).
+  const [testIssued, setTestIssued] = useState(false);
 
   async function handlePay() {
     if (!canPay || !win) return;
@@ -142,6 +151,11 @@ export default function PaymentPage() {
       return;
     }
     setPaying(true);
+
+    if (PORTONE_TEST) {
+      await payWithPortoneTest(win);
+      return;
+    }
 
     if (!TOSS_CLIENT.ok) {
       setPaying(false);
@@ -175,6 +189,40 @@ export default function PaymentPage() {
       const code = e && typeof e === "object" ? (e as { code?: unknown }).code : undefined;
       const msg = e instanceof Error ? e.message : "";
       if (code === "USER_CANCEL" || code === "PAY_PROCESS_CANCELED" || msg.includes("취소")) return;
+      setError("결제창을 열지 못했습니다. 잠시 후 다시 시도해주세요.");
+    }
+  }
+
+  // KG이니시스 가상계좌 through PortOne's test channel. PC resolves the
+  // promise; mobile leaves for /payment/portone-result via redirectUrl.
+  async function payWithPortoneTest(w: ClientAuctionWin) {
+    try {
+      const PortOne = (await import("@portone/browser-sdk/v2")).default;
+      const res = await PortOne.requestPayment({
+        storeId: PORTONE_TEST_STORE_ID,
+        channelKey: PORTONE_TEST_CHANNEL_KEY,
+        paymentId: `DTB-TEST-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+        orderName: w.product_name,
+        totalAmount: PRICE,
+        currency: "KRW",
+        payMethod: "VIRTUAL_ACCOUNT",
+        virtualAccount: { accountExpiry: { validHours: PORTONE_TEST_VA_VALID_HOURS } },
+        customer: {
+          fullName: profile?.recipientName || undefined,
+          phoneNumber: profile?.phone.replace(/\D/g, "") || undefined,
+          email: email || undefined,
+        },
+        redirectUrl: `${window.location.origin}/payment/portone-result`,
+      });
+      setPaying(false);
+      if (!res) return; // redirected
+      if (res.code != null) {
+        if (!isPortoneCancel(res.code, res.message)) setError("결제창을 열지 못했습니다. 잠시 후 다시 시도해주세요.");
+        return;
+      }
+      setTestIssued(true);
+    } catch {
+      setPaying(false);
       setError("결제창을 열지 못했습니다. 잠시 후 다시 시도해주세요.");
     }
   }
@@ -293,7 +341,9 @@ export default function PaymentPage() {
               <span className="flex-1 text-base font-semibold text-white">{PAYMENTS_OPEN ? PAY_METHOD_LABEL : "결제 수단 준비 중"}</span>
             </div>
             <p className="text-white/35 text-xs pt-1">
-              {PAYMENTS_OPEN
+              {PORTONE_TEST
+                ? "결제창에서 입금할 은행을 선택하면 입금 전용 계좌가 발급됩니다. 현재 테스트 결제 환경으로, 실제 입금·청구는 이루어지지 않습니다."
+                : PAYMENTS_OPEN
                 ? "결제창에서 카드 또는 간편결제를 선택해 결제합니다."
                 : "현재 결제 수단을 준비하고 있어 온라인 결제를 진행할 수 없습니다. 구매 건은 고객센터로 문의해주세요."}
             </p>
@@ -373,6 +423,12 @@ export default function PaymentPage() {
           <p role="status" className="text-center text-[#c084fc] text-sm mt-3 leading-relaxed">
             결제 연동 준비 중입니다.<br />
             <span className="text-white/55 text-xs">결제는 진행되지 않았으며, 연동이 완료되면 결제하실 수 있습니다.</span>
+          </p>
+        )}
+        {testIssued && (
+          <p role="status" className="text-center text-[#c084fc] text-sm mt-3 leading-relaxed">
+            테스트 가상계좌가 발급되었습니다.<br />
+            <span className="text-white/55 text-xs">테스트 결제 환경이라 실제 입금·청구는 이루어지지 않으며 주문은 생성되지 않습니다.</span>
           </p>
         )}
         {!agreed && !expired && shippingComplete && <p className="text-center text-white/55 text-xs mt-2">동의 후 결제 가능합니다.</p>}

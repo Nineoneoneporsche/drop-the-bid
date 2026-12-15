@@ -69,9 +69,12 @@ describe("payment page: one method, the one actually requested", () => {
   const page = src("payment/page.tsx");
   it("no per-provider buttons (카카오페이 / 네이버페이 / 토스페이 as separate choices); one 카드·간편결제 option", () => {
     expect(page).not.toMatch(/카카오페이|네이버페이|"토스페이"|METHODS|setMethod/);
-    expect(page).toMatch(/const PAY_METHOD_LABEL = "카드·간편결제";/);
+    expect(page).toMatch(/const PAY_METHOD_LABEL = PORTONE_TEST \? "가상계좌 \(무통장입금\)" : "카드·간편결제";/);
     expect(page.match(/method: "CARD"/g)).toHaveLength(1);
-    expect(page).not.toMatch(/VIRTUAL_ACCOUNT|TRANSFER/);
+    // Toss sends only CARD; the one 가상계좌 request is PortOne's test channel.
+    expect(page.match(/VIRTUAL_ACCOUNT/g)).toHaveLength(1);
+    expect(page).toMatch(/payMethod: "VIRTUAL_ACCOUNT"/);
+    expect(page).not.toMatch(/TRANSFER/);
   });
   it("no Toss SDK start without a valid client key; the SDK's raw error text is never shown", () => {
     expect(page).toMatch(/if \(!TOSS_CLIENT\.ok\) \{/);
